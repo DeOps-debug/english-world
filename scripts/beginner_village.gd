@@ -17,6 +17,14 @@ func _build_world() -> void:
 	ground_material.albedo_color = Color("#77a86a")
 	ground.material_override = ground_material
 	add_child(ground)
+	var floor_body := StaticBody3D.new()
+	var floor_collision := CollisionShape3D.new()
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = Vector3(60, 0.2, 60)
+	floor_collision.shape = floor_shape
+	floor_collision.position.y = -0.1
+	floor_body.add_child(floor_collision)
+	add_child(floor_body)
 
 	_add_box(Vector3(0, 1, -8), Vector3(5, 2, 4), Color("#e8c99a"))
 	_add_box(Vector3(-8, 1, -3), Vector3(4, 2, 4), Color("#d98e72"))
@@ -91,5 +99,9 @@ func _physics_process(delta: float) -> void:
 	if player.is_on_floor():
 		player.velocity.y = 0
 	player.move_and_slide()
+	var camera := get_node_or_null("Camera3D") as Camera3D
+	if camera != null:
+		camera.position = player.position + Vector3(0, 8, 12)
+		camera.look_at(player.position, Vector3.UP)
 	if Input.is_key_pressed(KEY_E):
 		status_label.text = "Welcome! — Добро пожаловать!  Первое задание скоро появится."
