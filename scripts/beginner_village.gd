@@ -22,14 +22,52 @@ func _ready() -> void:
 	_build_touch_controls()
 	_build_npc()
 
+func _material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 1.0
+	return material
+
+func _box(parent: Node3D, pos: Vector3, dimensions: Vector3, tint: Color, rotation: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	mesh_instance.mesh = mesh
+	mesh_instance.position = pos
+	mesh_instance.rotation = rotation
+	mesh_instance.material_override = _material(tint)
+	parent.add_child(mesh_instance)
+	return mesh_instance
+
+func _sphere(parent: Node3D, pos: Vector3, radius: float, tint: Color, height: float = -1.0) -> MeshInstance3D:
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = height if height > 0.0 else radius * 2.0
+	mesh_instance.mesh = mesh
+	mesh_instance.position = pos
+	mesh_instance.material_override = _material(tint)
+	parent.add_child(mesh_instance)
+	return mesh_instance
+
+func _cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, tint: Color) -> MeshInstance3D:
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh_instance.mesh = mesh
+	mesh_instance.position = pos
+	mesh_instance.material_override = _material(tint)
+	parent.add_child(mesh_instance)
+	return mesh_instance
+
 func _build_world() -> void:
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(60, 60)
 	ground.mesh = plane
-	var ground_material := StandardMaterial3D.new()
-	ground_material.albedo_color = Color("#77a86a")
-	ground.material_override = ground_material
+	ground.material_override = _material(Color("#78966b"))
 	add_child(ground)
 
 	var floor_body := StaticBody3D.new()
@@ -41,40 +79,52 @@ func _build_world() -> void:
 	floor_body.add_child(floor_collision)
 	add_child(floor_body)
 
-	_add_box(Vector3(0, 1, -12), Vector3(5, 2, 4), Color("#e8c99a"))
-	_add_box(Vector3(-8, 1, -3), Vector3(4, 2, 4), Color("#d98e72"))
-	_add_box(Vector3(8, 1, -5), Vector3(4, 2, 4), Color("#83a9cf"))
-	_add_box(Vector3(0, 0.08, 0), Vector3(3, 0.15, 24), Color("#d7c39b"))
-	_add_box(Vector3(-3, 0.4, -8), Vector3(0.35, 0.8, 0.35), Color("#795438"))
-	_add_box(Vector3(3, 0.4, -8), Vector3(0.35, 0.8, 0.35), Color("#795438"))
+	# Main village lane and small plaza.
+	_box(self, Vector3(0, 0.025, -5), Vector3(3.4, 0.05, 29), Color("#b7a17c"))
+	_box(self, Vector3(0, 0.04, -12), Vector3(10, 0.08, 7), Color("#c1aa83"))
 
-func _add_box(pos: Vector3, dimensions: Vector3, tint: Color) -> void:
-	var mesh_instance := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = dimensions
-	mesh_instance.mesh = box
-	mesh_instance.position = pos
-	var material := StandardMaterial3D.new()
-	material.albedo_color = tint
-	mesh_instance.material_override = material
-	add_child(mesh_instance)
+	_build_house(Vector3(-8, 0, -3), Color("#c58c63"), Color("#654b43"))
+	_build_house(Vector3(8, 0, -5), Color("#8caaad"), Color("#465b67"))
+	_build_house(Vector3(0, 0, -15), Color("#c5b18a"), Color("#6a5747"))
+
+	# Low fence posts make the village path easier to read.
+	for z in [-9.0, -7.0, -5.0, -3.0]:
+		_box(self, Vector3(-2.5, 0.45, z), Vector3(0.16, 0.9, 0.16), Color("#72533d"))
+		_box(self, Vector3(2.5, 0.45, z), Vector3(0.16, 0.9, 0.16), Color("#72533d"))
+
+func _build_house(origin: Vector3, wall_color: Color, roof_color: Color) -> void:
+	var house := Node3D.new()
+	house.position = origin
+	add_child(house)
+	_box(house, Vector3(0, 1.0, 0), Vector3(4.4, 2.0, 3.8), wall_color)
+	# Two sloped roof panels form a visible pitched roof rather than a flat box.
+	_box(house, Vector3(-1.05, 2.25, 0), Vector3(2.45, 0.22, 4.15), roof_color, Vector3(0, 0, -0.48))
+	_box(house, Vector3(1.05, 2.25, 0), Vector3(2.45, 0.22, 4.15), roof_color, Vector3(0, 0, 0.48))
+	_box(house, Vector3(0, 0.62, -1.94), Vector3(0.9, 1.25, 0.08), Color("#594538"))
+	for x in [-1.25, 1.25]:
+		_box(house, Vector3(x, 1.25, -1.96), Vector3(0.72, 0.72, 0.08), Color("#9fc5c8"))
+		_box(house, Vector3(x, 1.25, -2.02), Vector3(0.08, 0.82, 0.06), Color("#eee1c8"))
+		_box(house, Vector3(x, 1.25, -2.02), Vector3(0.82, 0.08, 0.06), Color("#eee1c8"))
+
+func _build_humanoid(parent: Node3D, clothes: Color, skin: Color) -> void:
+	# Simple low-poly person: torso, head, arms and legs. This is a placeholder
+	# character silhouette, but no longer a single capsule/oval.
+	_sphere(parent, Vector3(0, 1.58, 0), 0.27, skin)
+	_box(parent, Vector3(0, 1.02, 0), Vector3(0.62, 0.78, 0.34), clothes)
+	_box(parent, Vector3(-0.39, 1.05, 0), Vector3(0.18, 0.68, 0.2), skin, Vector3(0, 0, -0.12))
+	_box(parent, Vector3(0.39, 1.05, 0), Vector3(0.18, 0.68, 0.2), skin, Vector3(0, 0, 0.12))
+	_box(parent, Vector3(-0.17, 0.38, 0), Vector3(0.22, 0.68, 0.24), Color("#39465a"))
+	_box(parent, Vector3(0.17, 0.38, 0), Vector3(0.22, 0.68, 0.24), Color("#39465a"))
+	_box(parent, Vector3(0, 1.58, -0.245), Vector3(0.12, 0.045, 0.025), Color("#46352e"))
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "Player"
-	player.position = Vector3(0, 1, 3)
-	var body := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.45
-	capsule.height = 1.8
-	body.mesh = capsule
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("#f0bd73")
-	body.material_override = material
-	player.add_child(body)
+	player.position = Vector3(0, 0.95, 3)
+	_build_humanoid(player, Color("#3d7291"), Color("#d6a77c"))
 	var collision := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
-	shape.radius = 0.45
+	shape.radius = 0.36
 	shape.height = 1.8
 	collision.shape = shape
 	player.add_child(collision)
@@ -84,20 +134,16 @@ func _build_npc() -> void:
 	var npc := Node3D.new()
 	npc.name = "Teacher"
 	npc.position = NPC_POSITION
-	var body := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.48
-	capsule.height = 1.8
-	body.mesh = capsule
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("#5d83b8")
-	body.material_override = material
-	npc.add_child(body)
+	_build_humanoid(npc, Color("#8a6545"), Color("#d9ad83"))
+	# A discreet floating nameplate; no tiny 3D instruction text.
 	var marker := Label3D.new()
-	marker.text = "TEACHER  •  НАЖМИ E"
-	marker.position.y = 1.6
-	marker.font_size = 32
-	marker.modulate = Color("#fff2bd")
+	marker.text = "УЧИТЕЛЬ"
+	marker.position = Vector3(0, 2.25, 0)
+	marker.font_size = 48
+	marker.pixel_size = 0.006
+	marker.modulate = Color("#fff3d8")
+	marker.outline_size = 8
+	marker.outline_modulate = Color("#35443d")
 	npc.add_child(marker)
 	add_child(npc)
 
@@ -114,12 +160,12 @@ func _build_hud() -> void:
 	panel.add_child(column)
 
 	var heading := Label.new()
-	heading.text = "BEGINNER VILLAGE  •  УРОК 1"
+	heading.text = "ENGLISH WORLD  •  ДЕРЕВНЯ"
 	heading.add_theme_font_size_override("font_size", 19)
 	column.add_child(heading)
 
 	status_label = Label.new()
-	status_label.text = "Подойди к учителю и нажми E / кнопку «Урок»."
+	status_label.text = "Найди учителя на площади и нажми «Урок»."
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(status_label)
 
@@ -227,7 +273,7 @@ func _try_interact() -> void:
 	if player.global_position.distance_to(NPC_POSITION) <= 3.2:
 		_open_lesson()
 	else:
-		status_label.text = "Подойди ближе к учителю у большой дороги."
+		status_label.text = "Учитель ждёт на площади впереди. Подойди ближе."
 
 func _open_lesson() -> void:
 	lesson_open = true
@@ -255,7 +301,7 @@ func _show_next_word() -> void:
 		answer_box.add_child(finish)
 		return
 
-	lesson_text.text = "Учитель: повтори слово и выбери перевод.\n\n%s\n%s" % [next_word["en"], "Как переводится это слово?"]
+	lesson_text.text = "УЧИТЕЛЬ • ПЕРВОЕ СЛОВО\n\n%s\nКак переводится это слово?" % next_word["en"]
 	for i in range(next_word["answers"].size()):
 		var answer := Button.new()
 		answer.text = str(next_word["answers"][i])
@@ -277,7 +323,7 @@ func _check_answer(word: Dictionary, selected: int) -> void:
 		next_button.pressed.connect(_show_next_word)
 		answer_box.add_child(next_button)
 	else:
-		lesson_text.text = "Почти! Попробуй ещё раз. Подсказка: %s." % word["ru"]
+		lesson_text.text = "Не совсем. Попробуй ещё раз. Подсказка: %s." % word["ru"]
 
 func _update_progress() -> void:
 	xp_label.text = "Уровень 1   •   XP: %d   •   Слова: %d/3" % [xp, completed_words.size()]
