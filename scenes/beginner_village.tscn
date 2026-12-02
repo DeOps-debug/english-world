@@ -4,10 +4,10 @@
 
 [sub_resource type="Environment" id="Environment"]
 background_mode = 1
-background_color = Color(0.45, 0.7, 0.9, 1)
+background_color = Color(0.30, 0.48, 0.62, 1)
 ambient_light_source = 3
-ambient_light_color = Color(1, 0.96, 0.88, 1)
-ambient_light_energy = 0.8
+ambient_light_color = Color(0.78, 0.82, 0.86, 1)
+ambient_light_energy = 0.42
 
 [node name="BeginnerVillage" type="Node3D"]
 script = ExtResource("1")
@@ -17,7 +17,7 @@ environment = SubResource("Environment")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-55, -30, 0)
-shadow_enabled = true
+light_energy = 0.62\nshadow_enabled = true\nshadow_blur = 1.5
 
 [node name="Camera3D" type="Camera3D" parent="."]
 position = Vector3(0, 8, 12)
