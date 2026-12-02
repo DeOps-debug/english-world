@@ -16,7 +16,7 @@ var lesson_open := false
 var journal_open := false
 var quests := [
 	{"id": "meet_teacher", "title": "Знакомство", "description": "Найди учителя и начни первый урок.", "done": false, "reward": 10},
-	{"id": "learn_words", "title": "Первые слова", "description": "Выучи HELLO, GOODBYE и THANK YOU.", "done": false, "reward": 20},
+	{"id": "learn_words", "title": "Первые слова", "description": "Выучи все 30 базовых слов из первого набора.", "done": false, "reward": 20},
 	{"id": "explore_village", "title": "Исследователь", "description": "Осмотри деревню и поговори с учителем ещё раз.", "done": false, "reward": 15}
 ]
 var coins := 0
@@ -180,7 +180,7 @@ func _build_hud() -> void:
 	column.add_child(status_label)
 
 	xp_label = Label.new()
-	xp_label.text = "Уровень %d   •   XP: %d   •   Слова: %d/3" % [_current_level(), xp, completed_words.size()]
+	xp_label.text = "Уровень %d   •   XP: %d   •   Слова: %d/30" % [_current_level(), xp, completed_words.size()]
 	column.add_child(xp_label)
 
 	lesson_panel = PanelContainer.new()
@@ -359,11 +359,7 @@ func _open_lesson() -> void:
 func _show_next_word() -> void:
 	for child in answer_box.get_children():
 		child.queue_free()
-	var words := [
-		{"en": "HELLO", "ru": "Привет", "answers": ["Привет", "Пока", "Спасибо"], "correct": 0},
-		{"en": "GOODBYE", "ru": "До свидания", "answers": ["Пожалуйста", "До свидания", "Доброе утро"], "correct": 1},
-		{"en": "THANK YOU", "ru": "Спасибо", "answers": ["Извините", "Здравствуйте", "Спасибо"], "correct": 2}
-	]
+	var words := _load_vocabulary()
 	var next_word: Dictionary = {}
 	for word in words:
 		if not completed_words.has(word["en"]):
@@ -378,7 +374,17 @@ func _show_next_word() -> void:
 		answer_box.add_child(finish)
 		return
 
-	lesson_text.text = "УЧИТЕЛЬ • ПЕРВОЕ СЛОВО\n\n%s\nКак переводится это слово?" % next_word["en"]
+	var options: Array[String] = [str(next_word["ru"])]
+	var distractors: Array[String] = []
+	for candidate in words:
+		if candidate["en"] != next_word["en"] and not distractors.has(str(candidate["ru"])):
+			distractors.append(str(candidate["ru"]))
+	distractors.shuffle()
+	options.append_array(distractors.slice(0, 2))
+	options.shuffle()
+	next_word["answers"] = options
+	next_word["correct"] = options.find(str(next_word["ru"]))
+	lesson_text.text = "УЧИТЕЛЬ • СЛОВО %d ИЗ %d\n\n%s\nКак переводится это слово?" % [completed_words.size() + 1, words.size(), next_word["en"]]
 	for i in range(next_word["answers"].size()):
 		var answer := Button.new()
 		answer.text = str(next_word["answers"][i])
@@ -386,11 +392,18 @@ func _show_next_word() -> void:
 		answer.pressed.connect(_check_answer.bind(next_word, i))
 		answer_box.add_child(answer)
 
+func _load_vocabulary() -> Array:
+	var file := FileAccess.open("res://data/vocabulary/a0_starter.json", FileAccess.READ)
+	if file == null:
+		return [{"en": "HELLO", "ru": "Привет"}, {"en": "GOODBYE", "ru": "До свидания"}, {"en": "THANK YOU", "ru": "Спасибо"}]
+	var parsed = JSON.parse_string(file.get_as_text())
+	return parsed if parsed is Array else []
+
 func _check_answer(word: Dictionary, selected: int) -> void:
 	if selected == int(word["correct"]):
 		completed_words.append(str(word["en"]))
 		xp += 10
-		if completed_words.size() >= 3:
+		if completed_words.size() >= 30:
 			_complete_quest("learn_words")
 		_save_progress()
 		_update_progress()
@@ -411,7 +424,7 @@ func _update_progress() -> void:
 func _close_lesson() -> void:
 	lesson_open = false
 	lesson_panel.visible = false
-	status_label.text = "Продолжай исследовать деревню. Выучено слов: %d." % completed_words.size()
+	status_label.text = "Продолжай исследовать деревню. Выучено слов: %d из 30." % completed_words.size()
 
 func _save_progress() -> void:
 	var config := ConfigFile.new()
