@@ -125,7 +125,7 @@ func _build_hud() -> void:
 
 	xp_label = Label.new()
 	xp_label.text = "Уровень 1   •   XP: %d   •   Слова: %d/3" % [xp, completed_words.size()]
-	panel.add_child(xp_label)
+	column.add_child(xp_label)
 
 	lesson_panel = PanelContainer.new()
 	lesson_panel.set_anchors_preset(Control.PRESET_CENTER)
@@ -218,7 +218,7 @@ func _physics_process(delta: float) -> void:
 		camera.position = player.position + Vector3(0, 8, 12)
 		camera.look_at(player.position + Vector3(0, 0, -2), Vector3.UP)
 
-	if Input.is_key_pressed(KEY_E):
+	if Input.is_action_just_pressed("interact"):
 		_try_interact()
 
 func _try_interact() -> void:
@@ -248,7 +248,7 @@ func _show_next_word() -> void:
 			next_word = word
 			break
 	if next_word.is_empty():
-		lesson_text.text = "Отличная работа! Ты выучил первые 3 слова. Получено 30 XP. Возвращайся завтра за новым заданием."
+		lesson_text.text = "Отличная работа! Ты выучил первые 3 слова и получил 30 XP. Возвращайся за новым заданием!"
 		var finish := Button.new()
 		finish.text = "Завершить урок"
 		finish.pressed.connect(_close_lesson)
