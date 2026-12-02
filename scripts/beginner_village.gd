@@ -13,12 +13,22 @@ var held_directions: Dictionary = {}
 var xp := 0
 var completed_words: Array[String] = []
 var lesson_open := false
+var journal_open := false
+var quests := [
+	{"id": "meet_teacher", "title": "Знакомство", "description": "Найди учителя и начни первый урок.", "done": false, "reward": 10},
+	{"id": "learn_words", "title": "Первые слова", "description": "Выучи HELLO, GOODBYE и THANK YOU.", "done": false, "reward": 20},
+	{"id": "explore_village", "title": "Исследователь", "description": "Осмотри деревню и поговори с учителем ещё раз.", "done": false, "reward": 15}
+]
+var coins := 0
+var journal_panel: PanelContainer
+var journal_text: RichTextLabel
 
 func _ready() -> void:
 	_load_progress()
 	_build_world()
 	_build_player()
 	_build_hud()
+	_build_journal_panel()
 	_build_touch_controls()
 	_build_npc()
 
@@ -170,7 +180,7 @@ func _build_hud() -> void:
 	column.add_child(status_label)
 
 	xp_label = Label.new()
-	xp_label.text = "Уровень 1   •   XP: %d   •   Слова: %d/3" % [xp, completed_words.size()]
+	xp_label.text = "Уровень %d   •   XP: %d   •   Слова: %d/3" % [_current_level(), xp, completed_words.size()]
 	column.add_child(xp_label)
 
 	lesson_panel = PanelContainer.new()
@@ -199,6 +209,61 @@ func _build_hud() -> void:
 	close_button.pressed.connect(_close_lesson)
 	lesson_column.add_child(close_button)
 
+func _build_journal_panel() -> void:
+	var layer := get_node("HUD") as CanvasLayer
+	journal_panel = PanelContainer.new()
+	journal_panel.set_anchors_preset(Control.PRESET_CENTER)
+	journal_panel.position = Vector2(-230, -190)
+	journal_panel.custom_minimum_size = Vector2(460, 380)
+	journal_panel.visible = false
+	layer.add_child(journal_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	journal_panel.add_child(column)
+	var heading := Label.new()
+	heading.text = "ЖУРНАЛ ПРИКЛЮЧЕНИЙ"
+	heading.add_theme_font_size_override("font_size", 22)
+	column.add_child(heading)
+	journal_text = RichTextLabel.new()
+	journal_text.bbcode_enabled = true
+	journal_text.fit_content = true
+	journal_text.custom_minimum_size = Vector2(420, 270)
+	column.add_child(journal_text)
+	var close := Button.new()
+	close.text = "Закрыть журнал"
+	close.pressed.connect(_toggle_journal)
+	column.add_child(close)
+	_refresh_journal()
+
+func _toggle_journal() -> void:
+	if lesson_open:
+		return
+	journal_open = not journal_open
+	journal_panel.visible = journal_open
+	if journal_open:
+		_refresh_journal()
+
+func _refresh_journal() -> void:
+	if journal_text == null:
+		return
+	var content := "[b]Уровень:[/b] %d    [b]Опыт:[/b] %d XP    [b]Монеты:[/b] %d\n\n[b]АКТИВНЫЕ И ЗАВЕРШЁННЫЕ ЗАДАНИЯ[/b]\n" % [_current_level(), xp, coins]
+	for quest in quests:
+		var mark := "[color=green]✓ Выполнено[/color]" if quest["done"] else "[color=orange]○ В процессе[/color]"
+		content += "\n[b]%s[/b]  %s\n%s\nНаграда: %d монет\n" % [quest["title"], mark, quest["description"], quest["reward"]]
+	journal_text.text = content
+
+func _complete_quest(quest_id: String) -> void:
+	for quest in quests:
+		if quest["id"] == quest_id and not quest["done"]:
+			quest["done"] = true
+			coins += int(quest["reward"])
+			_save_progress()
+			_refresh_journal()
+			return
+
+func _current_level() -> int:
+	return 1 + int(xp / 100)
+
 func _build_touch_controls() -> void:
 	var layer := get_node("HUD") as CanvasLayer
 	var pad := GridContainer.new()
@@ -215,6 +280,14 @@ func _build_touch_controls() -> void:
 	_add_direction_button(pad, "◀", "left")
 	_add_direction_button(pad, "▼", "back")
 	_add_direction_button(pad, "▶", "right")
+
+	var journal_button := Button.new()
+	journal_button.text = "ЗАДАНИЯ"
+	journal_button.custom_minimum_size = Vector2(112, 52)
+	journal_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	journal_button.position = Vector2(-252, -92)
+	journal_button.pressed.connect(_toggle_journal)
+	layer.add_child(journal_button)
 
 	var interact := Button.new()
 	interact.text = "УРОК"
@@ -239,7 +312,7 @@ func _add_direction_button(parent: GridContainer, caption: String, direction: St
 	parent.add_child(button)
 
 func _physics_process(delta: float) -> void:
-	if player == null or lesson_open:
+	if player == null or lesson_open or journal_open:
 		return
 	var direction := Vector3.ZERO
 	if Input.is_action_pressed("move_forward") or held_directions.get("forward", false):
@@ -271,6 +344,9 @@ func _try_interact() -> void:
 	if lesson_open:
 		return
 	if player.global_position.distance_to(NPC_POSITION) <= 3.2:
+		_complete_quest("meet_teacher")
+		if quests[1]["done"]:
+			_complete_quest("explore_village")
 		_open_lesson()
 	else:
 		status_label.text = "Учитель ждёт на площади впереди. Подойди ближе."
@@ -294,7 +370,8 @@ func _show_next_word() -> void:
 			next_word = word
 			break
 	if next_word.is_empty():
-		lesson_text.text = "Отличная работа! Ты выучил первые 3 слова и получил 30 XP. Возвращайся за новым заданием!"
+		_complete_quest("learn_words")
+		lesson_text.text = "Отличная работа! Ты выучил первые 3 слова. Задание выполнено — награда добавлена в журнал."
 		var finish := Button.new()
 		finish.text = "Завершить урок"
 		finish.pressed.connect(_close_lesson)
@@ -313,8 +390,11 @@ func _check_answer(word: Dictionary, selected: int) -> void:
 	if selected == int(word["correct"]):
 		completed_words.append(str(word["en"]))
 		xp += 10
+		if completed_words.size() >= 3:
+			_complete_quest("learn_words")
 		_save_progress()
 		_update_progress()
+		_refresh_journal()
 		lesson_text.text = "Правильно! %s — %s. +10 XP" % [word["en"], word["ru"]]
 		for child in answer_box.get_children():
 			child.queue_free()
@@ -326,7 +406,7 @@ func _check_answer(word: Dictionary, selected: int) -> void:
 		lesson_text.text = "Не совсем. Попробуй ещё раз. Подсказка: %s." % word["ru"]
 
 func _update_progress() -> void:
-	xp_label.text = "Уровень 1   •   XP: %d   •   Слова: %d/3" % [xp, completed_words.size()]
+	xp_label.text = "Уровень %d   •   XP: %d   •   Слова: %d/3" % [_current_level(), xp, completed_words.size()]
 
 func _close_lesson() -> void:
 	lesson_open = false
@@ -337,12 +417,19 @@ func _save_progress() -> void:
 	var config := ConfigFile.new()
 	config.set_value("progress", "xp", xp)
 	config.set_value("progress", "completed_words", completed_words)
+	config.set_value("progress", "coins", coins)
+	config.set_value("progress", "quests", quests)
 	config.save(SAVE_PATH)
 
 func _load_progress() -> void:
 	var config := ConfigFile.new()
 	if config.load(SAVE_PATH) == OK:
 		xp = int(config.get_value("progress", "xp", 0))
+		coins = int(config.get_value("progress", "coins", 0))
+		var saved_quests = config.get_value("progress", "quests", [])
+		if saved_quests is Array and not saved_quests.is_empty():
+			for i in range(min(saved_quests.size(), quests.size())):
+				quests[i]["done"] = bool(saved_quests[i].get("done", false))
 		var saved_words = config.get_value("progress", "completed_words", [])
 		completed_words.clear()
 		for word in saved_words:
