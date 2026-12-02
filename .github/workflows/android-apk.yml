@@ -60,6 +60,14 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
 
+      - name: Add Kenney CC0 3D assets and sound effects
+        run: |
+          git clone --depth 1 https://github.com/KenneyNL/Starter-Kit-3D-Platformer.git /tmp/kenney-kit
+          mkdir -p assets/kenney/models assets/kenney/sounds
+          cp /tmp/kenney-kit/models/*.glb assets/kenney/models/
+          cp /tmp/kenney-kit/models/Textures/* assets/kenney/models/ 2>/dev/null || true
+          cp /tmp/kenney-kit/sounds/* assets/kenney/sounds/
+
       - name: Import and validate project
         run: godot --headless --editor --path . --quit
 
