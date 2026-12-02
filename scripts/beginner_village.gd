@@ -367,7 +367,7 @@ func _show_next_word() -> void:
 			break
 	if next_word.is_empty():
 		_complete_quest("learn_words")
-		lesson_text.text = "Отличная работа! Ты выучил первые 3 слова. Задание выполнено — награда добавлена в журнал."
+		lesson_text.text = "Отличная работа! Ты выучил все 30 базовых слов. Задание выполнено — награда добавлена в журнал."
 		var finish := Button.new()
 		finish.text = "Завершить урок"
 		finish.pressed.connect(_close_lesson)
