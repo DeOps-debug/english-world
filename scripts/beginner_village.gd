@@ -41,6 +41,8 @@ var shop_panel: PanelContainer
 var shop_text: Label
 var coins_label: Label
 var collected_coin_ids: Array[String] = []
+var wordbook_panel: PanelContainer
+var wordbook_text: RichTextLabel
 const VILLAGE_COIN_POSITIONS: Array[Vector3] = [Vector3(-1.6, 0.8, -8.0), Vector3(1.6, 0.8, -8.0), Vector3(-3.0, 0.8, -12.0), Vector3(3.0, 0.8, -12.0)]
 
 func _ready() -> void:
@@ -53,6 +55,7 @@ func _ready() -> void:
 	_build_dialog_panel()
 	_build_inventory_panel()
 	_build_shop_panel()
+	_build_wordbook_panel()
 	_build_touch_controls()
 	_build_npc()
 
@@ -507,6 +510,49 @@ func _open_shop() -> void:
 		return
 	shop_panel.visible = true
 
+func _build_wordbook_panel() -> void:
+	var layer := get_node("HUD") as CanvasLayer
+	wordbook_panel = PanelContainer.new()
+	wordbook_panel.set_anchors_preset(Control.PRESET_CENTER)
+	wordbook_panel.position = Vector2(-250, -210)
+	wordbook_panel.custom_minimum_size = Vector2(500, 420)
+	wordbook_panel.visible = false
+	layer.add_child(wordbook_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	wordbook_panel.add_child(column)
+	var heading := Label.new()
+	heading.text = "МОЙ СЛОВАРЬ • A0"
+	heading.add_theme_font_size_override("font_size", 22)
+	column.add_child(heading)
+	wordbook_text = RichTextLabel.new()
+	wordbook_text.bbcode_enabled = true
+	wordbook_text.fit_content = false
+	wordbook_text.custom_minimum_size = Vector2(460, 320)
+	column.add_child(wordbook_text)
+	var close := Button.new()
+	close.text = "Закрыть"
+	close.pressed.connect(func(): wordbook_panel.visible = false)
+	column.add_child(close)
+	_refresh_wordbook()
+
+func _refresh_wordbook() -> void:
+	if wordbook_text == null:
+		return
+	var words := _load_vocabulary()
+	var content := "[b]Выучено: %d из %d[/b]\\n\\n" % [completed_words.size(), words.size()]
+	for word in words:
+		var learned := completed_words.has(str(word["en"]))
+		var marker := "[color=green]✓[/color]" if learned else "[color=gray]○[/color]"
+		content += "%s  [b]%s[/b] — %s\\n" % [marker, word["en"], word["ru"]]
+	wordbook_text.text = content
+
+func _open_wordbook() -> void:
+	if lesson_open or dialog_open or journal_open or inventory_panel.visible or shop_panel.visible or wordbook_panel.visible:
+		return
+	_refresh_wordbook()
+	wordbook_panel.visible = true
+
 func _build_touch_controls() -> void:
 	var layer := get_node("HUD") as CanvasLayer
 	var pad := GridContainer.new()
@@ -547,6 +593,14 @@ func _build_touch_controls() -> void:
 	shop_button.position = Vector2(-470, -92)
 	shop_button.pressed.connect(_open_shop)
 	layer.add_child(shop_button)
+
+	var wordbook_button := Button.new()
+	wordbook_button.text = "СЛОВАРЬ"
+	wordbook_button.custom_minimum_size = Vector2(112, 48)
+	wordbook_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	wordbook_button.position = Vector2(-590, -92)
+	wordbook_button.pressed.connect(_open_wordbook)
+	layer.add_child(wordbook_button)
 
 	var interact := Button.new()
 	interact.text = "УРОК"
@@ -685,6 +739,7 @@ func _check_answer(word: Dictionary, selected: int) -> void:
 		_save_progress()
 		_update_progress()
 		_refresh_journal()
+		_refresh_wordbook()
 		lesson_text.text = "Правильно! %s — %s. +10 XP" % [word["en"], word["ru"]]
 		for child in answer_box.get_children():
 			child.queue_free()
