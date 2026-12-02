@@ -22,6 +22,9 @@ var quests := [
 var coins := 0
 var journal_panel: PanelContainer
 var journal_text: RichTextLabel
+var dialog_panel: PanelContainer
+var dialog_text: Label
+var dialog_open := false
 
 func _ready() -> void:
 	_load_progress()
@@ -29,6 +32,7 @@ func _ready() -> void:
 	_build_player()
 	_build_hud()
 	_build_journal_panel()
+	_build_dialog_panel()
 	_build_touch_controls()
 	_build_npc()
 
@@ -235,8 +239,46 @@ func _build_journal_panel() -> void:
 	column.add_child(close)
 	_refresh_journal()
 
+func _build_dialog_panel() -> void:
+	var layer := get_node("HUD") as CanvasLayer
+	dialog_panel = PanelContainer.new()
+	dialog_panel.set_anchors_preset(Control.PRESET_CENTER)
+	dialog_panel.position = Vector2(-220, -125)
+	dialog_panel.custom_minimum_size = Vector2(440, 250)
+	dialog_panel.visible = false
+	layer.add_child(dialog_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
+	dialog_panel.add_child(column)
+	var heading := Label.new()
+	heading.text = "УЧИТЕЛЬ ЭДВАРД"
+	heading.add_theme_font_size_override("font_size", 22)
+	column.add_child(heading)
+	dialog_text = Label.new()
+	dialog_text.text = "Привет! Добро пожаловать в деревню. Я помогу тебе выучить английский с самого начала."
+	dialog_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dialog_text.custom_minimum_size = Vector2(400, 90)
+	column.add_child(dialog_text)
+	var lesson_button := Button.new()
+	lesson_button.text = "Начать урок"
+	lesson_button.custom_minimum_size = Vector2(0, 48)
+	lesson_button.pressed.connect(_start_lesson_from_dialog)
+	column.add_child(lesson_button)
+	var close_button := Button.new()
+	close_button.text = "Позже"
+	close_button.pressed.connect(_close_dialog)
+	column.add_child(close_button)
+
+func _start_lesson_from_dialog() -> void:
+	_close_dialog()
+	_open_lesson()
+
+func _close_dialog() -> void:
+	dialog_open = false
+	dialog_panel.visible = false
+
 func _toggle_journal() -> void:
-	if lesson_open:
+	if lesson_open or dialog_open:
 		return
 	journal_open = not journal_open
 	journal_panel.visible = journal_open
@@ -312,7 +354,7 @@ func _add_direction_button(parent: GridContainer, caption: String, direction: St
 	parent.add_child(button)
 
 func _physics_process(delta: float) -> void:
-	if player == null or lesson_open or journal_open:
+	if player == null or lesson_open or journal_open or dialog_open:
 		return
 	var direction := Vector3.ZERO
 	if Input.is_action_pressed("move_forward") or held_directions.get("forward", false):
@@ -341,17 +383,20 @@ func _physics_process(delta: float) -> void:
 		_try_interact()
 
 func _try_interact() -> void:
-	if lesson_open:
+	if lesson_open or dialog_open:
 		return
 	if player.global_position.distance_to(NPC_POSITION) <= 3.2:
 		_complete_quest("meet_teacher")
 		if quests[1]["done"]:
 			_complete_quest("explore_village")
-		_open_lesson()
+		dialog_text.text = "Привет, путешественник! Меня зовут Эдвард. Здесь мы будем учить английский постепенно: сначала простые слова, затем фразы и разговоры. Готов к первому уроку?"
+		dialog_open = true
+		dialog_panel.visible = true
 	else:
 		status_label.text = "Учитель ждёт на площади впереди. Подойди ближе."
 
 func _open_lesson() -> void:
+	dialog_open = false
 	lesson_open = true
 	lesson_panel.visible = true
 	_show_next_word()
@@ -419,7 +464,7 @@ func _check_answer(word: Dictionary, selected: int) -> void:
 		lesson_text.text = "Не совсем. Попробуй ещё раз. Подсказка: %s." % word["ru"]
 
 func _update_progress() -> void:
-	xp_label.text = "Уровень %d   •   XP: %d   •   Слова: %d/3" % [_current_level(), xp, completed_words.size()]
+	xp_label.text = "Уровень %d   •   XP: %d   •   Слова: %d/30" % [_current_level(), xp, completed_words.size()]
 
 func _close_lesson() -> void:
 	lesson_open = false
