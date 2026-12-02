@@ -17,7 +17,8 @@ var journal_open := false
 var quests := [
 	{"id": "meet_teacher", "title": "Знакомство", "description": "Найди учителя и начни первый урок.", "done": false, "reward": 10},
 	{"id": "learn_words", "title": "Первые слова", "description": "Выучи все 30 базовых слов из первого набора.", "done": false, "reward": 20},
-	{"id": "explore_village", "title": "Исследователь", "description": "Осмотри деревню и поговори с учителем ещё раз.", "done": false, "reward": 15}
+	{"id": "explore_village", "title": "Исследователь", "description": "Осмотри деревню и поговори с учителем ещё раз.", "done": false, "reward": 15},
+	{"id": "coin_hunt", "title": "Первая находка", "description": "Собери четыре монеты, спрятанные на площади.", "done": false, "reward": 10}
 ]
 var coins := 0
 var journal_panel: PanelContainer
@@ -38,6 +39,9 @@ var inventory_panel: PanelContainer
 var inventory_text: RichTextLabel
 var shop_panel: PanelContainer
 var shop_text: Label
+var coins_label: Label
+var collected_coin_ids: Array[String] = []
+const VILLAGE_COIN_POSITIONS: Array[Vector3] = [Vector3(-1.6, 0.8, -8.0), Vector3(1.6, 0.8, -8.0), Vector3(-3.0, 0.8, -12.0), Vector3(3.0, 0.8, -12.0)]
 
 func _ready() -> void:
 	_load_progress()
@@ -117,14 +121,38 @@ func _build_world() -> void:
 	_build_house(Vector3(8, 0, -5), Color("#8caaad"), Color("#465b67"))
 	_build_house(Vector3(0, 0, -15), Color("#c5b18a"), Color("#6a5747"))
 
-	# Kenney CC0 coin models are downloaded by the Android workflow.
+	# Collectible Kenney coins. Each pickup has its own Area3D trigger.
 	var coin_scene := load("res://assets/kenney/models/coin.glb") as PackedScene
-	if coin_scene != null:
-		for coin_pos in [Vector3(-1.6, 0.8, -8.0), Vector3(1.6, 0.8, -8.0), Vector3(-3.0, 0.8, -12.0), Vector3(3.0, 0.8, -12.0)]:
-			var coin := coin_scene.instantiate() as Node3D
-			coin.position = coin_pos
-			coin.scale = Vector3(0.65, 0.65, 0.65)
-			add_child(coin)
+	for i in range(VILLAGE_COIN_POSITIONS.size()):
+		var coin_id := "village_coin_%d" % i
+		if collected_coin_ids.has(coin_id):
+			continue
+		var pickup := Area3D.new()
+		pickup.name = "CoinPickup_%d" % i
+		pickup.position = VILLAGE_COIN_POSITIONS[i]
+		pickup.collision_layer = 0
+		pickup.collision_mask = 1
+		var trigger := CollisionShape3D.new()
+		var trigger_shape := SphereShape3D.new()
+		trigger_shape.radius = 0.9
+		trigger.shape = trigger_shape
+		pickup.add_child(trigger)
+		if coin_scene != null:
+			var coin_model := coin_scene.instantiate() as Node3D
+			coin_model.scale = Vector3(0.65, 0.65, 0.65)
+			pickup.add_child(coin_model)
+		else:
+			var fallback := MeshInstance3D.new()
+			var coin_mesh := CylinderMesh.new()
+			coin_mesh.top_radius = 0.35
+			coin_mesh.bottom_radius = 0.35
+			coin_mesh.height = 0.12
+			fallback.mesh = coin_mesh
+			fallback.rotation_degrees.x = 90
+			fallback.material_override = _material(Color("#f4c542"))
+			pickup.add_child(fallback)
+		pickup.body_entered.connect(_on_coin_body_entered.bind(coin_id, pickup))
+		add_child(pickup)
 
 	# Low fence posts make the village path easier to read.
 	for z in [-9.0, -7.0, -5.0, -3.0]:
@@ -237,6 +265,9 @@ func _build_hud() -> void:
 	xp_label = Label.new()
 	xp_label.text = "Уровень %d   •   XP: %d   •   Слова: %d/30" % [_current_level(), xp, completed_words.size()]
 	column.add_child(xp_label)
+	coins_label = Label.new()
+	coins_label.text = "Монеты: %d" % coins
+	column.add_child(coins_label)
 
 	lesson_panel = PanelContainer.new()
 	lesson_panel.set_anchors_preset(Control.PRESET_CENTER)
@@ -376,6 +407,8 @@ func _complete_quest(quest_id: String) -> void:
 			coins += int(quest["reward"])
 			_save_progress()
 			_refresh_journal()
+			_update_progress()
+			_refresh_inventory()
 			return
 
 func _current_level() -> int:
@@ -448,6 +481,7 @@ func _buy_item(item_name: String, price: int, description: String) -> void:
 	_save_progress()
 	_refresh_inventory()
 	_refresh_journal()
+	_update_progress()
 	shop_text.text = "Куплено: %s. %s" % [item_name, description]
 	_play_ui_sound(760.0)
 
@@ -663,6 +697,23 @@ func _check_answer(word: Dictionary, selected: int) -> void:
 
 func _update_progress() -> void:
 	xp_label.text = "Уровень %d   •   XP: %d   •   Слова: %d/30" % [_current_level(), xp, completed_words.size()]
+	if coins_label != null:
+		coins_label.text = "Монеты: %d" % coins
+
+func _on_coin_body_entered(body: Node3D, coin_id: String, pickup: Area3D) -> void:
+	if body != player or collected_coin_ids.has(coin_id):
+		return
+	collected_coin_ids.append(coin_id)
+	coins += 1
+	pickup.queue_free()
+	_play_ui_sound(980.0)
+	if collected_coin_ids.size() >= VILLAGE_COIN_POSITIONS.size():
+		_complete_quest("coin_hunt")
+	_update_progress()
+	_refresh_journal()
+	_refresh_inventory()
+	_save_progress()
+	status_label.text = "Монета найдена! +1 монета."
 
 func _close_lesson() -> void:
 	lesson_open = false
@@ -675,6 +726,7 @@ func _save_progress() -> void:
 	config.set_value("progress", "completed_words", completed_words)
 	config.set_value("progress", "coins", coins)
 	config.set_value("progress", "inventory", inventory)
+	config.set_value("progress", "collected_coin_ids", collected_coin_ids)
 	config.set_value("progress", "quests", quests)
 	config.save(SAVE_PATH)
 
@@ -684,6 +736,10 @@ func _load_progress() -> void:
 		xp = int(config.get_value("progress", "xp", 0))
 		coins = int(config.get_value("progress", "coins", 0))
 		inventory = config.get_value("progress", "inventory", {})
+		var saved_coin_ids = config.get_value("progress", "collected_coin_ids", [])
+		collected_coin_ids.clear()
+		for coin_id in saved_coin_ids:
+			collected_coin_ids.append(str(coin_id))
 		var saved_quests = config.get_value("progress", "quests", [])
 		if saved_quests is Array and not saved_quests.is_empty():
 			for i in range(min(saved_quests.size(), quests.size())):
