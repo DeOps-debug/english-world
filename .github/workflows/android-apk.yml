@@ -1,0 +1,39 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - '**.gd'
+      - '**.tscn'
+      - '**.tres'
+      - '**.godot'
+      - 'project.godot'
+      - 'export_presets.cfg'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  export-android:
+    name: Export Android APK
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3.0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Import project
+        run: godot --headless --editor --path . --quit
+      - name: Export APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/EnglishWorld.apk
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: EnglishWorld-Android-APK
+          path: build/EnglishWorld.apk
+          if-no-files-found: error
