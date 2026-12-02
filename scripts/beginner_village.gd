@@ -110,6 +110,15 @@ func _build_world() -> void:
 	_build_house(Vector3(8, 0, -5), Color("#8caaad"), Color("#465b67"))
 	_build_house(Vector3(0, 0, -15), Color("#c5b18a"), Color("#6a5747"))
 
+	# Kenney CC0 coin models are downloaded by the Android workflow.
+	var coin_scene := load("res://assets/kenney/models/coin.glb") as PackedScene
+	if coin_scene != null:
+		for coin_pos in [Vector3(-1.6, 0.8, -8.0), Vector3(1.6, 0.8, -8.0), Vector3(-3.0, 0.8, -12.0), Vector3(3.0, 0.8, -12.0)]:
+			var coin := coin_scene.instantiate() as Node3D
+			coin.position = coin_pos
+			coin.scale = Vector3(0.65, 0.65, 0.65)
+			add_child(coin)
+
 	# Low fence posts make the village path easier to read.
 	for z in [-9.0, -7.0, -5.0, -3.0]:
 		_box(self, Vector3(-2.5, 0.45, z), Vector3(0.16, 0.9, 0.16), Color("#72533d"))
