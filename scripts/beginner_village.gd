@@ -33,6 +33,11 @@ var right_arm: Node3D
 var walk_phase := 0.0
 var camera_yaw := 0.0
 var sound_player: AudioStreamPlayer
+var inventory: Dictionary = {}
+var inventory_panel: PanelContainer
+var inventory_text: RichTextLabel
+var shop_panel: PanelContainer
+var shop_text: Label
 
 func _ready() -> void:
 	_load_progress()
@@ -42,6 +47,8 @@ func _ready() -> void:
 	_build_sound()
 	_build_journal_panel()
 	_build_dialog_panel()
+	_build_inventory_panel()
+	_build_shop_panel()
 	_build_touch_controls()
 	_build_npc()
 
@@ -374,6 +381,98 @@ func _complete_quest(quest_id: String) -> void:
 func _current_level() -> int:
 	return 1 + int(xp / 100)
 
+func _build_inventory_panel() -> void:
+	var layer := get_node("HUD") as CanvasLayer
+	inventory_panel = PanelContainer.new()
+	inventory_panel.set_anchors_preset(Control.PRESET_CENTER)
+	inventory_panel.position = Vector2(-210, -160)
+	inventory_panel.custom_minimum_size = Vector2(420, 320)
+	inventory_panel.visible = false
+	layer.add_child(inventory_panel)
+	var column := VBoxContainer.new()
+	inventory_panel.add_child(column)
+	var heading := Label.new()
+	heading.text = "РЮКЗАК"
+	heading.add_theme_font_size_override("font_size", 22)
+	column.add_child(heading)
+	inventory_text = RichTextLabel.new()
+	inventory_text.custom_minimum_size = Vector2(390, 190)
+	inventory_text.bbcode_enabled = true
+	column.add_child(inventory_text)
+	var close := Button.new()
+	close.text = "Закрыть"
+	close.pressed.connect(func(): inventory_panel.visible = false)
+	column.add_child(close)
+	_refresh_inventory()
+
+func _build_shop_panel() -> void:
+	var layer := get_node("HUD") as CanvasLayer
+	shop_panel = PanelContainer.new()
+	shop_panel.set_anchors_preset(Control.PRESET_CENTER)
+	shop_panel.position = Vector2(-220, -180)
+	shop_panel.custom_minimum_size = Vector2(440, 360)
+	shop_panel.visible = false
+	layer.add_child(shop_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	shop_panel.add_child(column)
+	var heading := Label.new()
+	heading.text = "ЛАВКА ДЕРЕВНИ"
+	heading.add_theme_font_size_override("font_size", 22)
+	column.add_child(heading)
+	shop_text = Label.new()
+	shop_text.text = "Покупай полезные вещи за монеты, полученные за задания."
+	shop_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(shop_text)
+	_add_shop_item(column, "Тетрадь", "Записывай новые английские слова.", 5)
+	_add_shop_item(column, "Бутылка воды", "Предмет для будущих путешествий.", 8)
+	_add_shop_item(column, "Словарь", "Помощник для изучения новых слов.", 12)
+	var close := Button.new()
+	close.text = "Закрыть"
+	close.pressed.connect(func(): shop_panel.visible = false)
+	column.add_child(close)
+
+func _add_shop_item(parent: VBoxContainer, item_name: String, description: String, price: int) -> void:
+	var button := Button.new()
+	button.text = "%s — %d монет" % [item_name, price]
+	button.custom_minimum_size = Vector2(0, 48)
+	button.pressed.connect(_buy_item.bind(item_name, price, description))
+	parent.add_child(button)
+
+func _buy_item(item_name: String, price: int, description: String) -> void:
+	if coins < price:
+		shop_text.text = "Не хватает монет. Выполняй задания учителя, чтобы заработать."
+		return
+	coins -= price
+	inventory[item_name] = int(inventory.get(item_name, 0)) + 1
+	_save_progress()
+	_refresh_inventory()
+	_refresh_journal()
+	shop_text.text = "Куплено: %s. %s" % [item_name, description]
+	_play_ui_sound(760.0)
+
+func _refresh_inventory() -> void:
+	if inventory_text == null:
+		return
+	var content := "[b]Монеты:[/b] %d\n\n" % coins
+	if inventory.is_empty():
+		content += "Пока пусто. Загляни в лавку деревни."
+	else:
+		for item_name in inventory:
+			content += "• %s — %d шт.\n" % [item_name, int(inventory[item_name])]
+	inventory_text.text = content
+
+func _open_inventory() -> void:
+	if lesson_open or dialog_open or journal_open:
+		return
+	_refresh_inventory()
+	inventory_panel.visible = true
+
+func _open_shop() -> void:
+	if lesson_open or dialog_open or journal_open:
+		return
+	shop_panel.visible = true
+
 func _build_touch_controls() -> void:
 	var layer := get_node("HUD") as CanvasLayer
 	var pad := GridContainer.new()
@@ -399,6 +498,22 @@ func _build_touch_controls() -> void:
 	journal_button.pressed.connect(_toggle_journal)
 	layer.add_child(journal_button)
 
+	var inventory_button := Button.new()
+	inventory_button.text = "РЮКЗАК"
+	inventory_button.custom_minimum_size = Vector2(104, 48)
+	inventory_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	inventory_button.position = Vector2(-360, -92)
+	inventory_button.pressed.connect(_open_inventory)
+	layer.add_child(inventory_button)
+
+	var shop_button := Button.new()
+	shop_button.text = "ЛАВКА"
+	shop_button.custom_minimum_size = Vector2(104, 48)
+	shop_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	shop_button.position = Vector2(-470, -92)
+	shop_button.pressed.connect(_open_shop)
+	layer.add_child(shop_button)
+
 	var interact := Button.new()
 	interact.text = "УРОК"
 	interact.custom_minimum_size = Vector2(112, 64)
@@ -422,7 +537,7 @@ func _add_direction_button(parent: GridContainer, caption: String, direction: St
 	parent.add_child(button)
 
 func _physics_process(delta: float) -> void:
-	if player == null or lesson_open or journal_open or dialog_open:
+	if player == null or lesson_open or journal_open or dialog_open or inventory_panel.visible or shop_panel.visible:
 		return
 	var input_dir := Vector3.ZERO
 	if Input.is_action_pressed("move_forward") or held_directions.get("forward", false):
@@ -559,6 +674,7 @@ func _save_progress() -> void:
 	config.set_value("progress", "xp", xp)
 	config.set_value("progress", "completed_words", completed_words)
 	config.set_value("progress", "coins", coins)
+	config.set_value("progress", "inventory", inventory)
 	config.set_value("progress", "quests", quests)
 	config.save(SAVE_PATH)
 
@@ -567,6 +683,7 @@ func _load_progress() -> void:
 	if config.load(SAVE_PATH) == OK:
 		xp = int(config.get_value("progress", "xp", 0))
 		coins = int(config.get_value("progress", "coins", 0))
+		inventory = config.get_value("progress", "inventory", {})
 		var saved_quests = config.get_value("progress", "quests", [])
 		if saved_quests is Array and not saved_quests.is_empty():
 			for i in range(min(saved_quests.size(), quests.size())):
