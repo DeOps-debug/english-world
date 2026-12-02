@@ -25,12 +25,21 @@ var journal_text: RichTextLabel
 var dialog_panel: PanelContainer
 var dialog_text: Label
 var dialog_open := false
+var player_visual: Node3D
+var left_leg: Node3D
+var right_leg: Node3D
+var left_arm: Node3D
+var right_arm: Node3D
+var walk_phase := 0.0
+var camera_yaw := 0.0
+var sound_player: AudioStreamPlayer
 
 func _ready() -> void:
 	_load_progress()
 	_build_world()
 	_build_player()
 	_build_hud()
+	_build_sound()
 	_build_journal_panel()
 	_build_dialog_panel()
 	_build_touch_controls()
@@ -112,8 +121,8 @@ func _build_house(origin: Vector3, wall_color: Color, roof_color: Color) -> void
 	add_child(house)
 	_box(house, Vector3(0, 1.0, 0), Vector3(4.4, 2.0, 3.8), wall_color)
 	# Two sloped roof panels form a visible pitched roof rather than a flat box.
-	_box(house, Vector3(-1.05, 2.25, 0), Vector3(2.45, 0.22, 4.15), roof_color, Vector3(0, 0, -0.48))
-	_box(house, Vector3(1.05, 2.25, 0), Vector3(2.45, 0.22, 4.15), roof_color, Vector3(0, 0, 0.48))
+	_box(house, Vector3(-1.05, 2.25, 0), Vector3(2.45, 0.22, 4.15), roof_color, Vector3(0, 0, 0.48))
+	_box(house, Vector3(1.05, 2.25, 0), Vector3(2.45, 0.22, 4.15), roof_color, Vector3(0, 0, -0.48))
 	_box(house, Vector3(0, 0.62, -1.94), Vector3(0.9, 1.25, 0.08), Color("#594538"))
 	for x in [-1.25, 1.25]:
 		_box(house, Vector3(x, 1.25, -1.96), Vector3(0.72, 0.72, 0.08), Color("#9fc5c8"))
@@ -135,7 +144,33 @@ func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "Player"
 	player.position = Vector3(0, 0.95, 3)
-	_build_humanoid(player, Color("#3d7291"), Color("#d6a77c"))
+	player_visual = Node3D.new()
+	player_visual.name = "BlockyHero"
+	player.add_child(player_visual)
+	_box(player_visual, Vector3(0, 1.02, 0), Vector3(0.66, 0.76, 0.38), Color("#2879b8"))
+	_box(player_visual, Vector3(0, 1.43, 0), Vector3(0.24, 0.16, 0.24), Color("#d6a77c"))
+	_box(player_visual, Vector3(0, 1.78, 0), Vector3(0.56, 0.56, 0.52), Color("#e6b98f"))
+	_box(player_visual, Vector3(-0.13, 1.82, -0.267), Vector3(0.055, 0.07, 0.025), Color("#292b32"))
+	_box(player_visual, Vector3(0.13, 1.82, -0.267), Vector3(0.055, 0.07, 0.025), Color("#292b32"))
+	_box(player_visual, Vector3(0, 1.67, -0.272), Vector3(0.13, 0.035, 0.025), Color("#8d4e45"))
+	left_leg = Node3D.new()
+	left_leg.position = Vector3(-0.18, 0.66, 0)
+	player_visual.add_child(left_leg)
+	_box(left_leg, Vector3(0, -0.27, 0), Vector3(0.24, 0.62, 0.27), Color("#26364f"))
+	_box(left_leg, Vector3(0, -0.56, -0.07), Vector3(0.28, 0.16, 0.42), Color("#34343a"))
+	right_leg = Node3D.new()
+	right_leg.position = Vector3(0.18, 0.66, 0)
+	player_visual.add_child(right_leg)
+	_box(right_leg, Vector3(0, -0.27, 0), Vector3(0.24, 0.62, 0.27), Color("#26364f"))
+	_box(right_leg, Vector3(0, -0.56, -0.07), Vector3(0.28, 0.16, 0.42), Color("#34343a"))
+	left_arm = Node3D.new()
+	left_arm.position = Vector3(-0.39, 1.31, 0)
+	player_visual.add_child(left_arm)
+	_box(left_arm, Vector3(0, -0.28, 0), Vector3(0.2, 0.58, 0.22), Color("#d6a77c"))
+	right_arm = Node3D.new()
+	right_arm.position = Vector3(0.39, 1.31, 0)
+	player_visual.add_child(right_arm)
+	_box(right_arm, Vector3(0, -0.28, 0), Vector3(0.2, 0.58, 0.22), Color("#d6a77c"))
 	var collision := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.36
@@ -212,6 +247,30 @@ func _build_hud() -> void:
 	close_button.text = "Закрыть"
 	close_button.pressed.connect(_close_lesson)
 	lesson_column.add_child(close_button)
+
+func _build_sound() -> void:
+	sound_player = AudioStreamPlayer.new()
+	sound_player.name = "UISound"
+	add_child(sound_player)
+
+func _play_ui_sound(frequency: float = 660.0) -> void:
+	if sound_player == null:
+		return
+	var rate := 22050
+	var count := 2205
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	for i in range(count):
+		var envelope := 1.0 - float(i) / float(count)
+		var sample := int(sin(TAU * frequency * float(i) / float(rate)) * envelope * 5000.0)
+		bytes.encode_s16(i * 2, sample)
+	var tone := AudioStreamWAV.new()
+	tone.format = AudioStreamWAV.FORMAT_16_BITS
+	tone.mix_rate = rate
+	tone.stereo = false
+	tone.data = bytes
+	sound_player.stream = tone
+	sound_player.play()
 
 func _build_journal_panel() -> void:
 	var layer := get_node("HUD") as CanvasLayer
@@ -342,7 +401,7 @@ func _build_touch_controls() -> void:
 
 func _add_pad_spacer(parent: GridContainer) -> void:
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(58, 52)
+	spacer.custom_minimum_size = Vector2(72, 66)
 	parent.add_child(spacer)
 
 func _add_direction_button(parent: GridContainer, caption: String, direction: String) -> void:
@@ -356,29 +415,42 @@ func _add_direction_button(parent: GridContainer, caption: String, direction: St
 func _physics_process(delta: float) -> void:
 	if player == null or lesson_open or journal_open or dialog_open:
 		return
-	var direction := Vector3.ZERO
+	var input_dir := Vector3.ZERO
 	if Input.is_action_pressed("move_forward") or held_directions.get("forward", false):
-		direction.z -= 1
+		input_dir.z -= 1
 	if Input.is_action_pressed("move_back") or held_directions.get("back", false):
-		direction.z += 1
+		input_dir.z += 1
 	if Input.is_action_pressed("move_left") or held_directions.get("left", false):
-		direction.x -= 1
+		input_dir.x -= 1
 	if Input.is_action_pressed("move_right") or held_directions.get("right", false):
-		direction.x += 1
-	if direction.length() > 0:
-		direction = direction.normalized()
-	player.velocity.x = direction.x * 5.0
-	player.velocity.z = direction.z * 5.0
+		input_dir.x += 1
+	if input_dir.length() > 0.01:
+		input_dir = input_dir.normalized()
+		player.rotation.y = lerp_angle(player.rotation.y, atan2(-input_dir.x, -input_dir.z), delta * 12.0)
+		player.velocity.x = input_dir.x * 4.2
+		player.velocity.z = input_dir.z * 4.2
+		walk_phase += delta * 10.0
+		var swing := sin(walk_phase) * 0.58
+		left_leg.rotation.x = swing
+		right_leg.rotation.x = -swing
+		left_arm.rotation.x = -swing * 0.72
+		right_arm.rotation.x = swing * 0.72
+	else:
+		player.velocity.x = move_toward(player.velocity.x, 0.0, 24.0 * delta)
+		player.velocity.z = move_toward(player.velocity.z, 0.0, 24.0 * delta)
+		left_leg.rotation.x = lerp_angle(left_leg.rotation.x, 0.0, delta * 12.0)
+		right_leg.rotation.x = lerp_angle(right_leg.rotation.x, 0.0, delta * 12.0)
+		left_arm.rotation.x = lerp_angle(left_arm.rotation.x, 0.0, delta * 12.0)
+		right_arm.rotation.x = lerp_angle(right_arm.rotation.x, 0.0, delta * 12.0)
 	player.velocity.y -= 20.0 * delta
 	if player.is_on_floor():
 		player.velocity.y = 0
 	player.move_and_slide()
-
 	var camera := get_node_or_null("Camera3D") as Camera3D
 	if camera != null:
-		camera.position = player.position + Vector3(0, 8, 12)
-		camera.look_at(player.position + Vector3(0, 0, -2), Vector3.UP)
-
+		var offset := Vector3(sin(camera_yaw) * 12.0, 8.0, cos(camera_yaw) * 12.0)
+		camera.position = camera.position.lerp(player.position + offset, delta * 5.0)
+		camera.look_at(player.position + Vector3(0, 0.7, 0), Vector3.UP)
 	if Input.is_action_just_pressed("interact"):
 		_try_interact()
 
@@ -390,6 +462,7 @@ func _try_interact() -> void:
 		if quests[1]["done"]:
 			_complete_quest("explore_village")
 		dialog_text.text = "Привет, путешественник! Меня зовут Эдвард. Здесь мы будем учить английский постепенно: сначала простые слова, затем фразы и разговоры. Готов к первому уроку?"
+		_play_ui_sound(520.0)
 		dialog_open = true
 		dialog_panel.visible = true
 	else:
@@ -446,6 +519,7 @@ func _load_vocabulary() -> Array:
 
 func _check_answer(word: Dictionary, selected: int) -> void:
 	if selected == int(word["correct"]):
+		_play_ui_sound(880.0)
 		completed_words.append(str(word["en"]))
 		xp += 10
 		if completed_words.size() >= 30:
